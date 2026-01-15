@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Probador de Ropa - Cámara + Superposición de Prendas</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #161a22;
+      --text: #e6e8ef;
+      --muted: #9aa4b2;
+      --accent: #6aa9ff;
+      --accent-2: #22c55e;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+      --border: #232838;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      background: radial-gradient(1200px 600px at 70% -10%, #1b2130 0%, var(--bg) 60%);
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      overflow: hidden;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0));
+    }
+    header h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: 0.2px;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: linear-gradient(180deg, #1a2030, #121725);
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 14px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: transform 0.05s ease, background 0.2s ease, border-color 0.2s ease;
+    }
+    .btn:hover { border-color: #2b3347; }
+    .btn:active { transform: translateY(1px); }
+    .btn.primary { border-color: #2b5bff55; background: linear-gradient(180deg, #1b2a48, #142038); }
+    .btn.success { border-color: #22c55e55; background: linear-gradient(180deg, #1b3a2a, #12251b); }
+
+    .container {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      grid-template-rows: 1fr;
+      height: calc(100% - 54px);
+    }
+
+    .sidepanel {
+      border-right: 1px solid var(--border);
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0));
+      padding: 12px;
+      overflow: auto;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 12px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+    }
+    .panel h3 {
+      margin: 0 0 8px 0;
+      font-size: 14px;
+      color: var(--muted);
+      letter-spacing: 0.2px;
+    }
+
+    .control-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .control-row label { font-size: 13px; color: var(--text); }
+    .control-row input[type="range"] { width: 100%; }
+    .control-row input[type="checkbox"] { transform: translateY(1px); }
+    .small { color: var(--muted); font-size: 12px; }
+
+    .workspace {
+      position: relative;
+      display: grid;
+      place-items: center;
+      padding: 12px;
+    }
+
+    .stage {
+      position: relative;
+      width: min(90vw, 1200px);
+      height: min(68vh, 780px);
+      background: #0b0e15;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.35);
+    }
+
+    video, canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      user-select: none;
+    }
+
+    .overlay-info {
+      position: absolute;
+      left: 12px; bottom: 12px;
+      padding: 6px 10px;
+      background: rgba(10, 12, 18, 0.6);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--muted);
+      backdrop-filter: blur(6px);
+    }
+
+    .legend { display: flex; gap: 10px; align-items: center; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .dot.pose { background: #60a5fa; }
+    .dot.garment { background: #34d399; }
+
+    input[type="file"] { display: none; }
+    .file-label { cursor: pointer; }
+
+    .footer-hint {
+      font-size: 12px; color: var(--muted); text-align: center; padding: 6px 0;
+    }
+
+    @media (max-width: 920px) {
+      .container { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+      .sidepanel { height: 280px; border-right: none; border-bottom: 1px solid var(--border); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Probador de Ropa (Demo en Navegador)</h1>
+    <div class="toolbar">
+      <label class="btn file-label" for="garmentFile">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 16V4m0 0l-4 4m4-4l4 4" stroke="#9fc2ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 16v3a1 1 0 01-1 1H5a1 1 0 01-1-1v-3" stroke="#9fc2ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Cargar prenda (PNG)
+      </label>
+      <input id="garmentFile" type="file" accept="image/png,image/webp,image/jpeg" />
+
+      <button id="btnExport" class="btn success">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 8v12m0 0l-4-4m4 4l4-4" stroke="#86efac" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 8V5a1 1 0 00-1-1H5a1 1 0 00-1 1v3" stroke="#86efac" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Exportar imagen
+      </button>
+    </div>
+  </header>
+
+  <div class="container">
+    <aside class="sidepanel">
+      <div class="panel">
+        <h3>Cámara</h3>
+        <div class="control-row">
+          <label>Fuente</label>
+          <select id="cameraSelect" style="width: 100%; background: #0f1422; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px;"></select>
+        </div>
+        <div class="control-row">
+          <label>Resolución</label>
+          <select id="resolutionSelect" style="width: 100%; background: #0f1422; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px;">
+            <option value="640x480">640×480</option>
+            <option value="1280x720" selected>1280×720</option>
+            <option value="1920x1080">1920×1080</option>
+          </select>
+        </div>
+        <div class="small">Otorga permiso al navegador para acceder a la cámara.</div>
+      </div>
+
+      <div class="panel">
+        <h3>Prenda</h3>
+        <div class="control-row">
+          <label>Auto-seguir pose</label>
+          <input id="autoFollow" type="checkbox" checked />
+        </div>
+        <div class="control-row">
+          <label>Escala</label>
+          <input id="scaleRange" type="range" min="0.5" max="3" step="0.01" value="1.15" />
+        </div>
+        <div class="control-row">
+          <label>Offset X</label>
+          <input id="offsetXRange" type="range" min="-400" max="400" step="1" value="0" />
+        </div>
+        <div class="control-row">
+          <label>Offset Y</label>
+          <input id="offsetYRange" type="range" min="-400" max="400" step="1" value="40" />
+        </div>
+        <div class="control-row">
+          <label>Rotación extra</label>
+          <input id="rotationRange" type="range" min="-45" max="45" step="0.1" value="0" />
+        </div>
+        <div class="small">Consejo: usa PNG con fondo transparente y frontal de la prenda.</div>
+      </div>
+
+      <div class="panel">
+        <h3>Generación de Imagen</h3>
+        <div class="small">Este demo compone una imagen 2D con superposición basada en pose. Para resultados fotorealistas (Virtual Try-On) se requiere un backend con modelos especializados (VITON/HR-VITON/TryOnDiffusion).</div>
+      </div>
+      <div class="footer-hint">Arrastra con el mouse sobre la prenda para moverla cuando el auto-seguimiento esté desactivado.</div>
+    </aside>
+
+    <main class="workspace">
+      <div class="stage" id="stage">
+        <video id="video" autoplay playsinline muted></video>
+        <canvas id="canvas"></canvas>
+        <div class="overlay-info">
+          <div class="legend">
+            <span class="dot pose"></span> Pose detectada
+            <span class="dot garment"></span> Prenda superpuesta
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- MediaPipe Tasks Vision (Pose Landmarker) -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/vision_bundle.js"></script>
+
+  <script>
+    // Elementos principales
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const stage = document.getElementById('stage');
+
+    // Controles
+    const cameraSelect = document.getElementById('cameraSelect');
+    const resolutionSelect = document.getElementById('resolutionSelect');
+    const garmentInput = document.getElementById('garmentFile');
+    const btnExport = document.getElementById('btnExport');
+
+    const autoFollow = document.getElementById('autoFollow');
+    const scaleRange = document.getElementById('scaleRange');
+    const offsetXRange = document.getElementById('offsetXRange');
+    const offsetYRange = document.getElementById('offsetYRange');
+    const rotationRange = document.getElementById('rotationRange');
+
+    // Estado
+    let poseLandmarker = null;
+    let running = true;
+    let lastVideoTime = -1;
+
+    const garment = {
+      img: null,
+      baseWidthPx: 400, // ancho de referencia para escalar respecto a distancia entre hombros
+      position: { x: 0, y: 0 }, // centro
+      manual: false,
+    };
+
+    let drag = { active: false, dx: 0, dy: 0 };
+
+    // Utilidades
+    function parseResolution(value) {
+      const [w, h] = value.split('x').map(Number);
+      return { width: w, height: h };
+    }
+
+    async function listCameras() {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const cams = devices.filter(d => d.kind === 'videoinput');
+      cameraSelect.innerHTML = '';
+      cams.forEach((d, i) => {
+        const opt = document.createElement('option');
+        opt.value = d.deviceId;
+        opt.textContent = d.label || `Cámara ${i+1}`;
+        cameraSelect.appendChild(opt);
+      });
+    }
+
+    async function startCamera() {
+      const res = parseResolution(resolutionSelect.value);
+      const constraints = {
+        audio: false,
+        video: {
+          deviceId: cameraSelect.value ? { exact: cameraSelect.value } : undefined,
+          width: { ideal: res.width },
+          height: { ideal: res.height },
+          facingMode: 'user'
+        }
+      };
+      if (window.stream) {
+        window.stream.getTracks().forEach(t => t.stop());
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        window.stream = stream;
+        video.srcObject = stream;
+        await video.play();
+        resizeCanvasToVideo();
+      } catch (e) {
+        alert('No se pudo acceder a la cámara: ' + e.message);
+        console.error(e);
+      }
+    }
+
+    function resizeCanvasToVideo() {
+      const rect = stage.getBoundingClientRect();
+      canvas.width = rect.width;
+      canvas.height = rect.height;
+    }
+
+    window.addEventListener('resize', resizeCanvasToVideo);
+
+    async function initPose() {
+      const { FilesetResolver, PoseLandmarker } = window;
+      const vision = await FilesetResolver.forVisionTasks(
+        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm'
+      );
+      poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task'
+        },
+        runningMode: 'VIDEO',
+        numPoses: 1,
+        minPoseDetectionConfidence: 0.5,
+        minPosePresenceConfidence: 0.5,
+        minTrackingConfidence: 0.5
+      });
+    }
+
+    function getShoulders(landmarks) {
+      // BlazePose: 11 left shoulder, 12 right shoulder
+      const L = landmarks[11];
+      const R = landmarks[12];
+      if (!L || !R) return null;
+      return { L, R };
+    }
+
+    function drawKeypoints(landmarks) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(96,165,250,0.9)';
+      for (const lm of landmarks) {
+        const x = lm.x * canvas.width;
+        const y = lm.y * canvas.height;
+        ctx.beginPath();
+        ctx.arc(x, y, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawGarment(center, shoulders, extraRotationDeg = 0) {
+      if (!garment.img) return;
+      const img = garment.img;
+      const scaleUI = parseFloat(scaleRange.value);
+
+      // Distancia entre hombros para escalar
+      const dx = (shoulders.R.x - shoulders.L.x) * canvas.width;
+      const dy = (shoulders.R.y - shoulders.L.y) * canvas.height;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+
+      const angle = Math.atan2(dy, dx) + (extraRotationDeg * Math.PI / 180);
+      const targetWidth = dist * scaleUI; // prenda un poco más ancha que hombros
+      const aspect = img.height / img.width;
+      const targetHeight = targetWidth * aspect;
+
+      let cx = center.x + parseFloat(offsetXRange.value);
+      let cy = center.y + parseFloat(offsetYRange.value);
+
+      if (!garment.manual) {
+        garment.position.x = cx;
+        garment.position.y = cy;
+      } else {
+        cx = garment.position.x;
+        cy = garment.position.y;
+      }
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(angle);
+      ctx.globalAlpha = 0.98;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, -targetWidth/2, -targetHeight/2, targetWidth, targetHeight);
+      ctx.restore();
+
+      // Marca la caja del centro de la prenda para arrastre visual
+      ctx.save();
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.8)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function estimateAndRender() {
+      if (!running) return;
+      if (!poseLandmarker || video.readyState < 2) {
+        requestAnimationFrame(estimateAndRender);
+        return;
+      }
+      const t = video.currentTime;
+      const videoWidth = stage.clientWidth;
+      const videoHeight = stage.clientHeight;
+
+      // Dibuja el frame del video en el canvas como fondo
+      ctx.save();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      ctx.restore();
+
+      if (lastVideoTime !== t) {
+        const nowMs = performance.now();
+        const result = poseLandmarker.detectForVideo(video, nowMs);
+        if (result && result.landmarks && result.landmarks[0]) {
+          const lms = result.landmarks[0];
+          const shoulders = getShoulders(lms);
+          if (shoulders) {
+            const mid = {
+              x: (shoulders.L.x + shoulders.R.x) * 0.5 * canvas.width,
+              y: (shoulders.L.y + shoulders.R.y) * 0.5 * canvas.height
+            };
+            drawGarment(mid, {
+              L: { x: shoulders.L.x, y: shoulders.L.y },
+              R: { x: shoulders.R.x, y: shoulders.R.y }
+            }, parseFloat(rotationRange.value));
+          }
+          // dibuja puntos si se quiere ver referencia de pose
+          drawKeypoints(lms);
+        }
+        lastVideoTime = t;
+      }
+      requestAnimationFrame(estimateAndRender);
+    }
+
+    // Carga de prenda
+    garmentInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const img = new Image();
+      img.onload = () => {
+        garment.img = img;
+      };
+      img.src = URL.createObjectURL(file);
+    });
+
+    // Exportar imagen
+    btnExport.addEventListener('click', () => {
+      // Exporta el canvas actual (ya contiene video + prenda)
+      const link = document.createElement('a');
+      link.download = 'tryon.png';
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    });
+
+    // AutoFollow toggle
+    autoFollow.addEventListener('change', () => {
+      garment.manual = !autoFollow.checked;
+    });
+
+    // Arrastrar prenda cuando manual
+    canvas.addEventListener('mousedown', (e) => {
+      if (!garment.img || !garment.manual) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left; const y = e.clientY - rect.top;
+      const dist2 = (x - garment.position.x) ** 2 + (y - garment.position.y) ** 2;
+      if (Math.sqrt(dist2) <= 60) {
+        drag.active = true;
+        drag.dx = x - garment.position.x;
+        drag.dy = y - garment.position.y;
+      }
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!drag.active) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left; const y = e.clientY - rect.top;
+      garment.position.x = x - drag.dx;
+      garment.position.y = y - drag.dy;
+    });
+    window.addEventListener('mouseup', () => { drag.active = false; });
+
+    // Reconfigurar cámara al cambiar opciones
+    cameraSelect.addEventListener('change', startCamera);
+    resolutionSelect.addEventListener('change', startCamera);
+
+    // Inicialización
+    (async function init() {
+      // Pide permiso rápido para que salgan labels de cámaras
+      try {
+        await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      } catch (e) {
+        // puede fallar si el usuario niega, igual intentaremos listar
+      }
+      await listCameras();
+      await startCamera();
+      await initPose();
+      estimateAndRender();
+    })();
+  </script>
+</body>
+</html>
